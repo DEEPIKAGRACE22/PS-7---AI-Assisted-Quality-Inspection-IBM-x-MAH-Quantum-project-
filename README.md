@@ -1,10 +1,11 @@
 # PS-7: AI-Assisted Quality Inspection — Steel Surface Defect Detection
 
-Detects and classifies surface defects on hot-rolled steel strips. The project has three parts:
+Project 7 builds an AI-assisted quality-inspection workflow for hot-rolled steel surfaces. It prepares the six-class NEU-DET dataset (1,800 images), trains and compares versioned object-detection models, and connects inference results to configurable quality decisions and an operator-facing dashboard.
 
-- **Detector:** an object-detection model built on [Ultralytics YOLO11](https://docs.ultralytics.com/) and trained on the NEU-DET dataset.
-- **Backend:** a FastAPI service (`steel-defect-backend/`) that runs the detector on images and videos and decides whether each item is approved, needs review, or is rejected.
-- **Dashboard:** a Next.js page (`dashboard/`) that shows the model evaluation and lets you upload a video for inspection.
+- **Data and experiments:** Python scripts and notebooks prepare the fixed train/validation/test splits, train models from saved configurations, evaluate checkpoints, and export dashboard results. The experiment history covers a YOLO11n baseline, Severstal transfer learning, hard-example mining, and the newer three-seed YOLO26s v4 run.
+- **Models and current status:** The v4 seed selected on validation mAP50-95 scores 0.779 mAP50 and 0.440 mAP50-95 on the held-out test set; its three-seed means are 0.760 ± 0.028 and 0.431 ± 0.018, so seed variation remains important when comparing versions. The FastAPI backend still defaults to the YOLO11n checkpoint `models/best_v2.pt`; v4 is not its configured inference model.
+- **Inspection API:** The FastAPI service (`steel-defect-backend/`) accepts image, batch-image, and video uploads. Video inspection runs in the background and streams progress and defect alerts over WebSockets. Results are annotated and stored with SQLite inspection records; configurable rules classify each inspection as `APPROVED`, `REVIEW_REQUIRED`, or `REJECTED`, with analytics and CSV reporting available through the API.
+- **Dashboard:** The Next.js app (`dashboard/`) presents model evaluation results and supports video upload and inspection review through the backend.
 
 ## Project team
 
@@ -46,7 +47,6 @@ Detects and classifies surface defects on hot-rolled steel strips. The project h
 - [Backend](#backend)
 - [Dashboard](#dashboard)
 - [Documentation](#documentation)
-- [Roadmap](#roadmap)
 
 ## Quickstart: run the demo
 
@@ -436,16 +436,3 @@ python scripts/export_dashboard_json.py
 ### Casting defect classifier
 
 `notebooks/casting/` and `assets/casting/` hold a separate image classifier that labels cast parts as `defective` or `ok`. On held-out test data it reaches 0.764 accuracy and misses 35% of defective parts, well below the 99.5% its package README claims. See section 5 of the evaluation report.
-
-## Roadmap
-
-- [x] Dataset audit and YOLO conversion
-- [x] Baseline detector (YOLO11n)
-- [x] Repo restructured into versioned models and reusable scripts
-- [x] Transfer learning from Severstal (`notebooks/v2_severstal_transfer_colab.ipynb`): small overall gain (mAP50-95 0.422 vs 0.407 control, within noise), crazing recall not improved. See [`docs/RESULTS_SEVERSTAL_TRANSFER.md`](docs/RESULTS_SEVERSTAL_TRANSFER.md)
-- [x] Hard-example mining (`best_v2.pt`): YOLO11n checkpoint currently used by the backend, trained on fewer training images
-- [x] Production-line demonstration: FastAPI backend and dashboard video inspection
-- [x] YOLO26s NEU-DET experiment: trained three seeds and released the seed selected on validation mAP50-95; modest three-seed mean improvement over earlier versions, with substantial seed variation
-- [ ] Register `best_v2.pt` as a proper version under `models/` (config, metrics, model card)
-- [ ] Apply the hard-example recipe to the full training set, with 3 seeds, selecting on the validation split
-- [ ] Improve `crazing` and `rolled-in_scale`: label audit, CLAHE contrast enhancement, class oversampling
