@@ -1,6 +1,8 @@
 # Datasets (regenerate with scripts/prepare_*.py)
 data/*
 !data/.gitkeep
+/configs/datasets/*
+!/configs/datasets/yolo_dataset.template.yaml
 
 # Ultralytics training/eval outputs
 runs/

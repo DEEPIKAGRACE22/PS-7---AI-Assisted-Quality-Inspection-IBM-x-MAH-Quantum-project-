@@ -6,9 +6,12 @@ Each model version lives in its own folder:
 models/<version>/
 ├── weights/best.pt        # trained weights
 ├── train_config.yaml      # exact config used (copy of configs/train/<version>.yaml)
+├── run_manifest.json      # source, dependency, checkpoint, and dataset identity for new runs
 ├── metrics/               # test_metrics.csv, test_per_class.csv, train_results.csv
 └── MODEL_CARD.md          # what changed, results, notes (where written)
 ```
+
+`run_manifest.json` is written by the current trainer for new runs. Older registered runs do not have this metadata; missing values for those runs are unknown, not inferred.
 
 **Naming:** `v<N>_<architecture>_<short-change>`. Runs repeated with different seeds get an `_s<seed>` suffix (for example `v3_yolo11n_severstal_ft_s0`). Never overwrite an existing version; create a new one.
 

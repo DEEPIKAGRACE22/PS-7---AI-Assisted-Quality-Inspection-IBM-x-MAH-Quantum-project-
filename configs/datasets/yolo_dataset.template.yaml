@@ -1,0 +1,10 @@
+# Copy this file to a local, ignored YAML such as configs/datasets/customer_a.yaml.
+# Do not add proprietary images, labels, credentials, or customer data to Git.
+path: C:/path/to/dataset
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: defect_a
+  1: defect_b

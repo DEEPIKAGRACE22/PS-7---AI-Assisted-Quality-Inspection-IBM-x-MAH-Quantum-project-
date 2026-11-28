@@ -97,7 +97,7 @@ npm run dev
 ### Train, evaluate and predict
 
 ```bash
-python -m pip install -r requirements.txt                      # first time only; run in your training environment
+python -m pip install -r requirements-training.lock            # pinned direct training dependencies
 python scripts/prepare_neu_det.py                              # download and build the dataset
 # Optional: replace source VOC XML labels with an annotation folder or ZIP
 python scripts/prepare_neu_det.py --annotations path/to/annotations.zip
@@ -107,6 +107,13 @@ python scripts/predict.py v1_yolo11n_baseline path/to/images/  # predict on imag
 ```
 
 Training is slow without a GPU. The original runs used a Tesla T4 on Google Colab.
+For a proprietary dataset in standard YOLO detection format, keep its YAML and data outside Git and pass it with `--data`:
+
+```bash
+python scripts/train.py configs/train/v5_yolo26x_template.yaml --data "C:/local/datasets/customer_a.yaml"
+```
+
+See the [dataset YAML template](configs/datasets/yolo_dataset.template.yaml) and [technical report](docs/YOLO26S_TECHNICAL_REPORT.md). The trainer validates configured splits, image-label pairs, class IDs, and normalized boxes before training. The YOLO26x template exposes device, batch, image size, workers, cache, and AMP controls; it has not been benchmarked.
 
 ### Evaluate every model and refresh the dashboard data
 
@@ -180,6 +187,7 @@ The inspection backend still defaults to the YOLO11n checkpoint `models/best_v2.
 │   ├── video_demo/               # annotated demo video and its detection CSVs
 │   └── casting/                  # casting defect classifier package (separate task)
 ├── configs/train/                # one YAML per model version (model, data, hyperparameters)
+├── configs/datasets/             # checked-in YOLO template; local dataset YAMLs are ignored
 ├── dashboard/                    # Next.js dashboard: evaluation results and video inspection
 ├── data/                         # generated datasets (git-ignored)
 ├── docs/                         # evaluation report, experiment plans and results, API docs, figures/
@@ -202,6 +210,7 @@ The inspection backend still defaults to the YOLO11n checkpoint `models/best_v2.
 
 | Script | Purpose |
 |--------|---------|
+| `dataset_config.py` | Validate YOLO dataset YAMLs, split directories, image/label pairs, and normalized labels |
 | `prepare_neu_det.py` | Download NEU-DET, convert it to YOLO format, and make the fixed split |
 | `prepare_severstal.py` | Convert Severstal RLE masks to boxes and cut 256×256 tiles |
 | `analyze_severstal_boxes.py` | Box statistics for the Severstal tiles |
@@ -377,6 +386,8 @@ for r in results:
 
 Use the scripts above, or open `notebooks/v1_yolo11n_baseline_colab.ipynb` in Colab with a GPU runtime. The notebook is the original record of the v1 run and uses Colab paths (`/content/...`). `notebooks/ps7_train_and_evaluate.ipynb` produced `best_v1.pt` and `best_v2.pt`. The v4 recipe is recorded in [`configs/train/v4_yolo26s_neu_det.yaml`](configs/train/v4_yolo26s_neu_det.yaml) and the seed-specific model card.
 
+For the detailed v4 report and reproduction caveats, see [`docs/YOLO26S_TECHNICAL_REPORT.md`](docs/YOLO26S_TECHNICAL_REPORT.md). New training runs write `models/<version>/run_manifest.json` with source, checkpoint, dependency, seed, configuration, and dataset-fingerprint metadata. The lock file pins direct training dependencies; select the appropriate PyTorch/Torchvision build for the host.
+
 ## Backend
 
 `steel-defect-backend/` is a FastAPI service around the detector. It loads `models/best_v2.pt`, runs on CPU or CUDA, and stores inspections in SQLite.
@@ -425,13 +436,15 @@ python scripts/export_dashboard_json.py
 
 | Document | Contents |
 |----------|----------|
-| [`docs/MODEL_EVALUATION_REPORT.md`](docs/MODEL_EVALUATION_REPORT.md) | Every checkpoint evaluated the same way, with significance tests and recommendations |
+| [`docs/YOLO26S_TECHNICAL_REPORT.md`](docs/YOLO26S_TECHNICAL_REPORT.md) | Current v4 YOLO26s technical report, dataset, results, and reproducibility notes |
+| [`docs/MODEL_EVALUATION_REPORT.md`](docs/MODEL_EVALUATION_REPORT.md) | Historical October 2026 checkpoint and casting evaluation; predates v4 |
 | [`docs/RESULTS_SEVERSTAL_TRANSFER.md`](docs/RESULTS_SEVERSTAL_TRANSFER.md) | Results of the Severstal transfer-learning experiment |
 | [`docs/SEVERSTAL_TRANSFER_PLAN.md`](docs/SEVERSTAL_TRANSFER_PLAN.md) | Plan for that experiment |
 | [`docs/IMPROVEMENT_PLAN.md`](docs/IMPROVEMENT_PLAN.md) | Ideas for improving the weak classes |
 | [`docs/DASHBOARD_API.md`](docs/DASHBOARD_API.md) | JSON shape the dashboard reads |
 | [`models/README.md`](models/README.md) | Model registry and naming rules |
 | [`steel-defect-backend/README.md`](steel-defect-backend/README.md) | Backend architecture and API reference |
+| [`requirements-training.lock`](requirements-training.lock) | Direct Python training dependency pins; PyTorch build is platform-specific |
 
 ### Casting defect classifier
 

@@ -1,0 +1,12 @@
+# Direct training dependency pins for the Python 3.11 environment recorded in
+# docs/YOLO26S_TECHNICAL_REPORT.md. PyTorch wheels are platform-specific; choose
+# a matching CPU/CUDA torch + torchvision pair from https://pytorch.org/get-started/locally/
+# before installing on a different platform or accelerator.
+ultralytics==8.4.220
+torch==2.15.0
+kagglehub==1.0.3
+PyYAML==6.0.3
+opencv-python==5.1.0.95
+matplotlib==3.11.1
+pandas==3.0.5
+numpy==2.4.6
