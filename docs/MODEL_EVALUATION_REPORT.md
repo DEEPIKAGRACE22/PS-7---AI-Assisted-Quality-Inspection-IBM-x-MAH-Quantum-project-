@@ -1,5 +1,7 @@
 # Model Evaluation Report: All Models in the Repo
 
+> **Historical snapshot (2026-10-29):** this report predates the YOLO26s v4 experiment added in November 2026. Its comparisons, conclusions, and model inventory do not include v4; see [`YOLO26S_TECHNICAL_REPORT.md`](YOLO26S_TECHNICAL_REPORT.md) for the later experiment and current checked-in metrics.
+
 Date: 2026-10-29. Every checkpoint in `models/`, plus the casting classifier in `assets/casting/casting_defect_classification_package.zip`, was re-evaluated on a single machine with one script, so the numbers can be compared directly.
 
 **Conclusion:** among the NEU-DET detectors, `models/best_v2.pt` (hard-example mining) scores highest on the test split and detects the most crazing defects. Its lead is 0.01–0.03 mAP. It does not hold on the validation split, where the original `v1_yolo11n_baseline` scores best, so no detector clearly beats the others. `best (1).pt` and `best_v1.pt` are clearly weaker. Every detector misses most crazing defects. The casting classifier misses 35% of defective parts on its held-out test set, which is far below the 99.5% accuracy its README claims.
