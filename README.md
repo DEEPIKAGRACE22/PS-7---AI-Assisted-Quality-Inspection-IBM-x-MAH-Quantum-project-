@@ -1,10 +1,11 @@
 # PS-7: AI-Assisted Quality Inspection — Steel Surface Defect Detection
 
-Detects and classifies surface defects on hot-rolled steel strips. The project has three parts:
+Project 7 builds an AI-assisted quality-inspection workflow for hot-rolled steel surfaces. It prepares the six-class NEU-DET dataset (1,800 images), trains and compares versioned object-detection models, and connects inference results to configurable quality decisions and an operator-facing dashboard.
 
-- **Detector:** an object-detection model built on [Ultralytics YOLO11](https://docs.ultralytics.com/) and trained on the NEU-DET dataset.
-- **Backend:** a FastAPI service (`steel-defect-backend/`) that runs the detector on images and videos and decides whether each item is approved, needs review, or is rejected.
-- **Dashboard:** a Next.js page (`dashboard/`) that shows the model evaluation and lets you upload a video for inspection.
+- **Data and experiments:** Python scripts and notebooks prepare the fixed train/validation/test splits, train models from saved configurations, evaluate checkpoints, and export dashboard results. The experiment history covers a YOLO11n baseline, Severstal transfer learning, hard-example mining, and the newer three-seed YOLO26s v4 run.
+- **Models and current status:** The v4 seed selected on validation mAP50-95 scores 0.779 mAP50 and 0.440 mAP50-95 on the held-out test set; its three-seed means are 0.760 ± 0.028 and 0.431 ± 0.018, so seed variation remains important when comparing versions. The FastAPI backend still defaults to the YOLO11n checkpoint `models/best_v2.pt`; v4 is not its configured inference model.
+- **Inspection API:** The FastAPI service (`steel-defect-backend/`) accepts image, batch-image, and video uploads. Video inspection runs in the background and streams progress and defect alerts over WebSockets. Results are annotated and stored with SQLite inspection records; configurable rules classify each inspection as `APPROVED`, `REVIEW_REQUIRED`, or `REJECTED`, with analytics and CSV reporting available through the API.
+- **Dashboard:** The Next.js app (`dashboard/`) presents model evaluation results and supports video upload and inspection review through the backend.
 
 ## Project team
 
@@ -35,6 +36,7 @@ Detects and classifies surface defects on hot-rolled steel strips. The project h
 - [Quickstart: run the demo](#quickstart-run-the-demo)
 - [Command reference](#command-reference)
 - [Architecture](#architecture)
+- [Recent work](#recent-work)
 - [Defect classes](#defect-classes)
 - [Repository structure](#repository-structure)
 - [Models](#models)
@@ -45,7 +47,6 @@ Detects and classifies surface defects on hot-rolled steel strips. The project h
 - [Backend](#backend)
 - [Dashboard](#dashboard)
 - [Documentation](#documentation)
-- [Roadmap](#roadmap)
 
 ## Quickstart: run the demo
 
@@ -54,8 +55,11 @@ Requirements: Python 3.10 or newer and Node.js 22.18 or newer.
 ```bash
 # 1. Backend (FastAPI + YOLO) on http://localhost:8000
 cd steel-defect-backend
-python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python run.py
+python -m venv .venv
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+python -m pip install -r requirements.txt
+python run.py
 
 # 2. Dashboard, in another terminal, on http://localhost:3000
 cd dashboard
@@ -67,6 +71,7 @@ Open the dashboard and go to **Video inspection**. Upload `assets/videos/ps7_tes
 
 - If port 3000 is taken, Next.js uses the next free port (3001, and so on). The terminal prints the URL.
 - If the backend runs somewhere other than `http://localhost:8000`, start the dashboard with `NEXT_PUBLIC_INSPECT_API_URL=http://host:port npm run dev`.
+- In PowerShell, set that variable for the current terminal with `$env:NEXT_PUBLIC_INSPECT_API_URL="http://host:port"` before `npm run dev`.
 - To check the backend, open `http://localhost:8000/health`. The interactive API docs are at `http://localhost:8000/docs`.
 
 ## Command reference
@@ -78,8 +83,10 @@ Run every command from the repository root unless it starts with `cd`. Lines mar
 ```bash
 # Terminal 1: backend on http://localhost:8000
 cd steel-defect-backend
-python -m venv .venv && .venv/bin/pip install -r requirements.txt   # first time only
-.venv/bin/python run.py
+python -m venv .venv
+# Activate .venv (PowerShell: .\.venv\Scripts\Activate.ps1; macOS/Linux: source .venv/bin/activate)
+python -m pip install -r requirements.txt                            # first time only
+python run.py
 
 # Terminal 2: dashboard on http://localhost:3000
 cd dashboard
@@ -90,8 +97,10 @@ npm run dev
 ### Train, evaluate and predict
 
 ```bash
-pip install -r requirements.txt                                # first time only
+python -m pip install -r requirements.txt                      # first time only; run in your training environment
 python scripts/prepare_neu_det.py                              # download and build the dataset
+# Optional: replace source VOC XML labels with an annotation folder or ZIP
+python scripts/prepare_neu_det.py --annotations path/to/annotations.zip
 python scripts/train.py configs/train/v1_yolo11n_baseline.yaml # train a version
 python scripts/evaluate.py v1_yolo11n_baseline                 # test-set metrics
 python scripts/predict.py v1_yolo11n_baseline path/to/images/  # predict on images
@@ -117,6 +126,8 @@ cd ../dashboard
 npm run typecheck
 ```
 
+`npm run build` performs the production Next.js build. No top-level test runner is configured.
+
 ### Stop the servers
 
 Press `Ctrl+C` in each terminal. If a server was started in the background, stop whatever is listening on its port:
@@ -140,6 +151,16 @@ An uploaded video is validated, registered, and handed to a background worker. T
 
 ![Fig. 2: Video processing pipeline](docs/figures/fig2_video_processing_pipeline.svg)
 
+## Recent work
+
+The latest recorded model work (November 2026) adds **v4 YOLO26s**, trained from the official COCO checkpoint on the fixed NEU-DET split with grayscale-oriented augmentation. Three seeds were trained; seed 1 was selected using validation mAP50-95, not the test set. Its released weights are [`models/best_v4_yolo26s.pt`](models/best_v4_yolo26s.pt), and its training configuration, metrics, and model card are under [`models/v4_yolo26s_neu_det_s1/`](models/v4_yolo26s_neu_det_s1/).
+
+The data-preparation script now accepts `--annotations` to use a supplied folder or ZIP of replacement VOC XML labels without changing the train/validation/test split. The included annotation-audit package reports that its “corrected” XMLs match the original annotations, so the v4 runs used the standard NEU-DET labels. Training dependencies now require `ultralytics>=8.4`.
+
+The evaluation repository contains YOLO11n baseline and Severstal-transfer experiments as well as v4's per-seed train, validation, and test metrics. The three-seed v4 test mean is mAP50 **0.760 ± 0.028** and mAP50-95 **0.431 ± 0.018**. This is a modest difference from the three-seed YOLO11n Severstal fine-tuning mean (0.747 ± 0.008 and 0.422 ± 0.011); the v4 seed spread is substantial, so the repository does not establish a definitive architecture-level improvement. The released seed scores higher on the test set than the v4 mean, but seed selection was made on validation data.
+
+The inspection backend still defaults to the YOLO11n checkpoint `models/best_v2.pt`; the newer v4 weights are not wired in as the backend default. See the [model card](models/v4_yolo26s_neu_det_s1/MODEL_CARD.md) and [model registry](models/README.md) for the recorded experiment details.
+
 ## Defect classes
 
 | ID | Class | Description |
@@ -162,9 +183,11 @@ An uploaded video is validated, registered, and handed to a background worker. T
 ├── dashboard/                    # Next.js dashboard: evaluation results and video inspection
 ├── data/                         # generated datasets (git-ignored)
 ├── docs/                         # evaluation report, experiment plans and results, API docs, figures/
+├── NEU_DET_Dataset_Annotation_Audit_Report/ # annotation-audit report and supplied XML archive
 ├── models/                       # model registry, see models/README.md
-│   ├── best_v2.pt                # recommended detector, used by the backend
-│   └── v1_yolo11n_baseline/ ...  # registered versions: weights, config, metrics, model card
+│   ├── best_v2.pt                # current backend detector (YOLO11n)
+│   ├── best_v4_yolo26s.pt        # latest released detector (v4, seed 1)
+│   └── v1...v4.../              # registered experiment weights, configs, metrics, cards
 ├── notebooks/                    # Colab runners and experiments
 │   └── casting/                  # casting defect classifier notebook
 ├── reports/eval_all/             # output of scripts/evaluate_all.py
@@ -194,7 +217,9 @@ An uploaded video is validated, registered, and handed to a background worker. T
 
 Every registered version is self-contained in `models/<version>/`. See [`models/README.md`](models/README.md) for the version table and naming rules.
 
-**Recommended detector: `models/best_v2.pt`.** It was trained with hard-example mining and is the model the backend uses. On the test split it has the highest mAP50 (0.768), ties for the highest mAP50-95 (0.433), and misses the fewest defects. Its lead over the other good models is small (0.01–0.03 mAP), and on the validation split `v1_yolo11n_baseline` scores higher. So it is the best available candidate, not a clear winner. Full comparison: [`docs/MODEL_EVALUATION_REPORT.md`](docs/MODEL_EVALUATION_REPORT.md).
+**Latest registered release: `models/best_v4_yolo26s.pt`.** This is seed 1 of the YOLO26s NEU-DET experiment, selected by validation mAP50-95. On the held-out test split it scores mAP50 0.779 and mAP50-95 0.440. Across all three v4 seeds, the mean is 0.760 ± 0.028 and 0.431 ± 0.018, respectively; the seed variation means the single released score should not be read as a guaranteed gain over earlier versions.
+
+**Backend default: `models/best_v2.pt`.** The FastAPI service continues to use this YOLO11n checkpoint. Its test mAP50 is 0.768 and mAP50-95 is 0.433; it remains the backend default and is not the latest registered model version. Full comparison and caveats: [`docs/MODEL_EVALUATION_REPORT.md`](docs/MODEL_EVALUATION_REPORT.md) and [`models/README.md`](models/README.md).
 
 Do not use `best_v1.pt` or `best (1).pt`. Both score clearly lower, and `best (1).pt` has no documented origin.
 
@@ -253,11 +278,13 @@ mosaic=0.5, mixup=0.05, close_mosaic=10,
 fliplr=0.5, flipud=0.0
 ```
 
-The other versions (longer schedule, Severstal pretraining, fine-tuning with frozen layers) each have a config in `configs/train/`.
+The other versions (longer schedule, Severstal pretraining, fine-tuning with frozen layers, and YOLO26s) each have a config in `configs/train/`.
 
 ## Results
 
-### Recommended model, `best_v2.pt` (test split, 180 images)
+### Backend checkpoint, `best_v2.pt` (test split, 180 images)
+
+The backend's existing YOLO11n checkpoint scores as follows:
 
 | Metric | Value |
 |--------|-------|
@@ -267,6 +294,17 @@ The other versions (longer schedule, Severstal pretraining, fine-tuning with fro
 | Missed defects | 117 of 416 |
 
 Recall per class at conf 0.25: crazing 0.41, inclusion 0.75, patches 0.83, pitted_surface 0.81, rolled-in_scale 0.64, scratches 0.93.
+
+### Latest registered model, `v4_yolo26s_neu_det` (three seeds)
+
+The released checkpoint is seed 1, chosen by validation mAP50-95 (0.394). Its held-out test results and the three-seed test summary are:
+
+| Evaluation | Precision | Recall | mAP@50 | mAP@50-95 |
+|------------|-----------|--------|--------|-----------|
+| Seed 1 release | 0.790 | 0.716 | 0.779 | 0.440 |
+| Three-seed mean ± std | 0.755 ± 0.049 | 0.703 ± 0.018 | 0.760 ± 0.028 | 0.431 ± 0.018 |
+
+Seed 1 test recall is 0.329 for `crazing` and 0.628 for `rolled-in_scale`; both remain weak classes. Across the three seeds, test mAP50-95 ranges from 0.410 to 0.444, so the single release score is not evidence by itself of a robust improvement over YOLO11n.
 
 ### Baseline, `v1_yolo11n_baseline` (test split, 180 images, 415 instances)
 
@@ -337,7 +375,7 @@ for r in results:
 
 ### Reproducing training
 
-Use the scripts above, or open `notebooks/v1_yolo11n_baseline_colab.ipynb` in Colab with a GPU runtime. The notebook is the original record of the v1 run and uses Colab paths (`/content/...`). `notebooks/ps7_train_and_evaluate.ipynb` produced `best_v1.pt` and `best_v2.pt`.
+Use the scripts above, or open `notebooks/v1_yolo11n_baseline_colab.ipynb` in Colab with a GPU runtime. The notebook is the original record of the v1 run and uses Colab paths (`/content/...`). `notebooks/ps7_train_and_evaluate.ipynb` produced `best_v1.pt` and `best_v2.pt`. The v4 recipe is recorded in [`configs/train/v4_yolo26s_neu_det.yaml`](configs/train/v4_yolo26s_neu_det.yaml) and the seed-specific model card.
 
 ## Backend
 
@@ -350,8 +388,8 @@ Use the scripts above, or open `notebooks/v1_yolo11n_baseline_colab.ipynb` in Co
 Run the tests from `steel-defect-backend/`:
 
 ```bash
-.venv/bin/pip install pytest httpx
-.venv/bin/python -m pytest tests
+python -m pip install pytest httpx
+python -m pytest tests
 ```
 
 Architecture, endpoint examples and configuration are in [`steel-defect-backend/README.md`](steel-defect-backend/README.md).
@@ -398,15 +436,3 @@ python scripts/export_dashboard_json.py
 ### Casting defect classifier
 
 `notebooks/casting/` and `assets/casting/` hold a separate image classifier that labels cast parts as `defective` or `ok`. On held-out test data it reaches 0.764 accuracy and misses 35% of defective parts, well below the 99.5% its package README claims. See section 5 of the evaluation report.
-
-## Roadmap
-
-- [x] Dataset audit and YOLO conversion
-- [x] Baseline detector (YOLO11n)
-- [x] Repo restructured into versioned models and reusable scripts
-- [x] Transfer learning from Severstal (`notebooks/v2_severstal_transfer_colab.ipynb`): small overall gain (mAP50-95 0.422 vs 0.407 control, within noise), crazing recall not improved. See [`docs/RESULTS_SEVERSTAL_TRANSFER.md`](docs/RESULTS_SEVERSTAL_TRANSFER.md)
-- [x] Hard-example mining (`best_v2.pt`): best test scores so far, on fewer training images
-- [x] Production-line demonstration: FastAPI backend and dashboard video inspection
-- [ ] Register `best_v2.pt` as a proper version under `models/` (config, metrics, model card)
-- [ ] Apply the hard-example recipe to the full training set, with 3 seeds, selecting on the validation split
-- [ ] Improve `crazing` and `rolled-in_scale`: label audit, CLAHE contrast enhancement, class oversampling
